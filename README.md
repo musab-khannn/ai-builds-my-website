@@ -14,7 +14,7 @@ A Laravel + MySQL app that turns whatever a small business owner already has (bu
 2. **Research** (`app/Services/Research`)
    - **Files:** text PDFs are parsed locally with `smalot/pdfparser`. Scanned PDFs and photos (for example a photographed price list) are transcribed by Gemini.
    - **Links:** each link is fetched and converted to text, including schema.org JSON-LD and meta tags. Login walls, bot blocks and pages built only with JavaScript are detected and marked **blocked**.
-   - **Web search:** uses Gemini with Google Search grounding. The results are split into separate *candidate businesses*, so several businesses with the same name never get merged.
+   - **Web search:** uses Gemini with Google Search grounding when the key has quota for it. Free-tier keys often have no grounding quota, so the app then falls back to free sources: **OpenStreetMap Nominatim** (real places with addresses, which is good for spotting branches and same-name businesses) and **DuckDuckGo** result snippets. Either way, the results are split into separate *candidate businesses*, so several businesses with the same name never get merged.
    - **Facts:** Gemini extracts atomic facts (phone, address, hours, service, price…). Each fact comes with a **verbatim quote** from its source, and the app checks that the quote really appears in the source text. If it doesn't, the fact is flagged and never auto-confirmed.
 3. **Review**
    - The owner sees every fact with its source and quote, and can mark it right or wrong, edit it, or add new ones.
@@ -55,7 +55,7 @@ DB_PASSWORD=
 
 AI_DRIVER=gemini
 GEMINI_API_KEY=your-key-here        # free key: https://aistudio.google.com/apikey
-GEMINI_MODEL=gemini-2.5-flash
+GEMINI_MODEL=gemini-flash-latest
 WEB_SEARCH_ENABLED=true
 ```
 
@@ -91,6 +91,7 @@ The feature tests run on SQLite with a stub AI. They cover:
 | `app/Services/Research/ResearchPipeline.php` | Runs the research step from start to finish |
 | `app/Services/Research/LinkFetcher.php` | Fetches pages, detects blocked ones and handles Google Maps links |
 | `app/Services/Research/FileReader.php` | Reads PDFs, images and text files |
+| `app/Services/Research/WebSearch.php` | Gemini grounded search, with OpenStreetMap + DuckDuckGo as a free fallback |
 | `app/Services/Research/IdentityResolver.php` | Web search and handling of same-name businesses |
 | `app/Services/Research/FactExtractor.php` | Extracts facts and verifies their quotes |
 | `app/Services/Research/QuestionPlanner.php` | Creates conflict, missing and blocked-source questions |

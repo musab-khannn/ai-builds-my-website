@@ -47,6 +47,7 @@ class FactExtractor
         - "price" values look like "Item name: ₹amount" exactly as written (keep the unit, e.g. per kg).
         - "description" = what the business is/does in the source's own words (one or two sentences). "highlight" = a concrete differentiator stated in a source (e.g. "home delivery", "since 1998"). "review" = a short customer quote with the reviewer's first name if shown.
         - If a source clearly talks about a DIFFERENT business (other city, other name), ignore it.
+        - "address" must be a street-level address (shop/building, road or area). A city name on its own is NOT an address. The "City:" line typed by the owner is not an address.
         - Do not output the business name. Do not guess missing values, area codes, hours or prices. Do not merge two different phone numbers.
         - Text starting with "Photo:" describes an image; do not turn it into facts.
         Return JSON: {"facts": [{"key": "...", "value": "...", "source_id": 0, "evidence": "..."}]}

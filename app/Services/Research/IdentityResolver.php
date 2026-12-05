@@ -14,7 +14,7 @@ use App\Services\Ai\AiClient;
  */
 class IdentityResolver
 {
-    public function __construct(private AiClient $ai) {}
+    public function __construct(private AiClient $ai, private WebSearch $web) {}
 
     public function resolve(Business $business): void
     {
@@ -27,13 +27,13 @@ class IdentityResolver
         $hintText = $hints ? implode("\n", $hints) : 'none';
         $where = $business->city ? " in or near {$business->city}" : '';
 
-        $search = $this->ai->search(
-            "Find the local business named \"{$business->name}\"{$where}. There may be several different businesses with this name - list each one separately. "
-            ."For each give: exact name, full address, phone numbers, website, opening hours, Google rating and what it sells or does. "
-            ."Only report what the search results say; write 'not found' for anything missing.\nOwner-provided hints:\n{$hintText}"
-        );
+        $search = $this->web->find($business->name, $business->city, $hintText);
 
         if (trim($search['text']) === '') {
+            // Search engines rate-limit or challenge automated clients. Say so instead of failing silently.
+            Source::create(['business_id' => $business->id, 'type' => 'web_search', 'label' => 'Web search ('.$search['engine'].')',
+                'status' => 'failed', 'status_reason' => 'No results (search engines may be rate-limiting automated searches - try "Re-run research" in a few minutes)']);
+
             return;
         }
 
@@ -50,6 +50,8 @@ class IdentityResolver
             {$search['text']}
 
             Split the notes into the distinct businesses they describe. For each candidate return:
+            Notes may come from map listings and web search snippets. Branches of one chain at different addresses are different candidates.
+            Ignore results that are clearly not this business (directories listing many shops, news, unrelated companies). At most 6 candidates.
             - "label": short name + area + what it does, e.g. "Sharma Sweets - Andheri West (sweet shop)"
             - "details": every detail the notes give about THIS business only, copied as written (address, phones, hours, services, rating...)
             - "matches_owner_hints": true only if a hint (same phone, same Google link/place, same social handle, same street) clearly points to this candidate
@@ -60,6 +62,10 @@ class IdentityResolver
 
         $candidates = array_values(array_filter($out['candidates'] ?? [], fn ($c) => trim($c['details'] ?? '') !== ''));
         if (! $candidates) {
+            // Keep the raw notes visible to the owner even if nothing matched.
+            Source::create(['business_id' => $business->id, 'type' => 'web_search', 'label' => 'Web search ('.$search['engine'].')',
+                'status' => 'ignored', 'status_reason' => 'No result clearly about this business', 'content' => $search['text']]);
+
             return;
         }
 
@@ -77,7 +83,7 @@ class IdentityResolver
                 'status_reason' => $clear
                     ? ($isChosen ? (count($candidates) === 1 ? null : 'Matched the owner\'s hints') : 'A different business with the same name')
                     : 'Several businesses share this name - waiting for the owner to pick',
-                'content' => trim($c['details'])."\n\nSearch result links:\n".$sourcesList,
+                'content' => trim($c['details'])."\n\nSearch engine: {$search['engine']}\nSearch result links:\n".$sourcesList,
             ]);
             $sourceIds[] = ['id' => $src->id, 'label' => $c['label'] ?? 'Candidate '.($i + 1), 'details' => mb_substr($c['details'], 0, 400)];
         }

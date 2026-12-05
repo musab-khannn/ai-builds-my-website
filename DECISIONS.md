@@ -17,6 +17,12 @@ Web search results are split into candidate businesses, and each candidate becom
 - If exactly one candidate matches the owner's hints (same phone, Google link, social handle or street), it is used.
 - Otherwise every candidate stays **on hold**, and the owner is asked "Which one is yours?". Nothing from any candidate is used until they answer.
 
+**Search that still works without paid quota.** On the free tier, Gemini's Google Search grounding often returns 429 (no quota). `WebSearch` tries grounding first, remembers for an hour if it isn't available, and falls back to:
+- **OpenStreetMap Nominatim**, an official free API that returns real places with addresses. One query for "Theobroma, Mumbai" returns six separate outlets, so it is ideal for the "same name" problem.
+- **DuckDuckGo** HTML results, for titles, links and snippets.
+
+The model only organises these notes into candidates; it never adds to them. If every engine is rate-limited, the source is marked *failed* with a reason. The pipeline doesn't pretend the search found nothing.
+
 ### 5. Disagreements become questions, not guesses
 - For single-valued keys (address, hours, email, phone…) the app compares *normalised* values. For example `+91 98200 12345`, `098200-12345` and `9820012345` count as the same phone number.
 - Different values from **different sources** become a conflict question.
