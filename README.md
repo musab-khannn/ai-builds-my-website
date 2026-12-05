@@ -4,6 +4,8 @@ A Laravel + MySQL app that turns whatever a small business owner already has (bu
 
 **Golden rule: never invent facts.** Every sentence on the generated site comes from a fact the owner has confirmed, and every fact shows where it came from. When the app is unsure, it asks the owner.
 
+**Demo video (about 5 minutes, captioned):** [demo.webm](https://github.com/musab-khannn/ai-builds-my-website/releases/download/v1.0/demo.webm), from the [v1.0 release](https://github.com/musab-khannn/ai-builds-my-website/releases/tag/v1.0). It builds and publishes websites for two real Mumbai businesses with real Gemini: Bombay Sweet Shop (website and Instagram, where Instagram's login wall is detected) and Theobroma (a name shared by many outlets, so the app asks which one).
+
 ## How it works
 
 ```
