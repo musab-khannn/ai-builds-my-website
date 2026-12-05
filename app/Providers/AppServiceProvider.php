@@ -14,7 +14,7 @@ class AppServiceProvider extends ServiceProvider
         $this->app->bind(AiClient::class, function () {
             return config('services.ai.driver') === 'fake'
                 ? new FakeAiClient
-                : new GeminiClient((string) config('services.gemini.key'), (string) config('services.gemini.model'));
+                : new GeminiClient((string) config('services.gemini.key'), (string) config('services.gemini.model'), (array) config('services.gemini.fallbacks'));
         });
     }
 

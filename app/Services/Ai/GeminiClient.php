@@ -3,6 +3,7 @@
 namespace App\Services\Ai;
 
 use Illuminate\Http\Client\Response;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
 use RuntimeException;
@@ -15,7 +16,7 @@ class GeminiClient implements AiClient
 {
     private const BASE = 'https://generativelanguage.googleapis.com/v1beta/models/';
 
-    public function __construct(private string $apiKey, private string $model)
+    public function __construct(private string $apiKey, private string $model, private array $fallbacks = [])
     {
         if ($apiKey === '') {
             throw new RuntimeException('GEMINI_API_KEY is empty. Add it to .env or set AI_DRIVER=fake.');
@@ -58,7 +59,7 @@ class GeminiClient implements AiClient
             'generationConfig' => ['temperature' => 0.1],
         ];
 
-        $res = $this->call($body);
+        $res = $this->call($body, false);
         $sources = [];
         foreach (data_get($res, 'candidates.0.groundingMetadata.groundingChunks', []) as $chunk) {
             if ($uri = data_get($chunk, 'web.uri')) {
@@ -69,27 +70,47 @@ class GeminiClient implements AiClient
         return ['text' => $this->extractText($res), 'sources' => $sources];
     }
 
-    private function call(array $body): array
+    /**
+     * Free-tier keys get a small *daily* request quota per model (e.g. 20/day). When one model's
+     * daily quota is used up, move on to the next model in GEMINI_FALLBACK_MODELS and remember
+     * the exhausted one for 12 hours. Grounded search only uses the main model.
+     */
+    private function call(array $body, bool $allowFallback = true): array
     {
-        $attempt = 0;
-        while (true) {
-            $attempt++;
-            /** @var Response $r */
-            $r = Http::timeout(120)
-                ->withHeaders(['x-goog-api-key' => $this->apiKey])
-                ->post(self::BASE.$this->model.':generateContent', $body);
+        $models = $allowFallback ? array_values(array_unique(array_merge([$this->model], $this->fallbacks))) : [$this->model];
+        $models = array_values(array_filter($models, fn ($m) => ! Cache::get('gemini_exhausted:'.$m))) ?: [$this->model];
+        $lastError = null;
 
-            if ($r->successful()) {
-                return $r->json();
+        foreach ($models as $model) {
+            $attempt = 0;
+            while (true) {
+                $attempt++;
+                /** @var Response $r */
+                $r = Http::timeout(120)
+                    ->withHeaders(['x-goog-api-key' => $this->apiKey])
+                    ->post(self::BASE.$model.':generateContent', $body);
+
+                if ($r->successful()) {
+                    return $r->json();
+                }
+                $dailyQuotaGone = $r->status() === 429 && str_contains($r->body(), 'per day');
+                $quotaGone = $r->status() === 429 && str_contains($r->body(), 'exceeded your current quota');
+                // Per-minute limits and overload clear up quickly: back off and retry the same model.
+                if (in_array($r->status(), [429, 500, 503], true) && $attempt < 4 && ! $quotaGone) {
+                    sleep(2 ** $attempt);
+                    continue;
+                }
+                Log::warning('Gemini error', ['model' => $model, 'status' => $r->status(), 'body' => mb_substr($r->body(), 0, 500)]);
+                $lastError = 'Gemini request failed ('.$r->status().'): '.mb_substr(data_get($r->json(), 'error.message', $r->body()), 0, 300);
+                if ($dailyQuotaGone && $allowFallback) {
+                    Cache::put('gemini_exhausted:'.$model, true, now()->addHours(12));
+                    break; // try the next model
+                }
+                throw new RuntimeException($lastError);
             }
-            // Free tier: back off on rate limits / overload and try again.
-            if (in_array($r->status(), [429, 500, 503], true) && $attempt < 4) {
-                sleep(2 ** $attempt);
-                continue;
-            }
-            Log::warning('Gemini error', ['status' => $r->status(), 'body' => mb_substr($r->body(), 0, 500)]);
-            throw new RuntimeException('Gemini request failed ('.$r->status().'): '.mb_substr(data_get($r->json(), 'error.message', $r->body()), 0, 300));
         }
+
+        throw new RuntimeException($lastError ?? 'Gemini request failed.');
     }
 
     private function extractText(array $res): string

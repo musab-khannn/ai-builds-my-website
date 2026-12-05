@@ -36,6 +36,8 @@ return [
     'gemini' => [
         'key' => env('GEMINI_API_KEY', ''),
         'model' => env('GEMINI_MODEL', 'gemini-flash-latest'),
+        // Tried in order when a model's free daily quota is used up.
+        'fallbacks' => array_filter(array_map('trim', explode(',', env('GEMINI_FALLBACK_MODELS', 'gemini-flash-lite-latest,gemini-3.5-flash,gemini-3.5-flash-lite,gemini-3.1-flash-lite')))),
     ],
 
     'slack' => [
