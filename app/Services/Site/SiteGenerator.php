@@ -116,9 +116,13 @@ class SiteGenerator
             $out = $this->ai->json($task, $system, $prompt."\n\nYour previous answer broke the golden rule:\n- ".implode("\n- ", $problems)
                 ."\nRemove those unsupported details and answer again.", $context);
             $retry = $only ? array_filter([$out['section'] ?? null]) : ($out['sections'] ?? []);
-            if ($retry) {
-                $sections = $retry;
+            // Replace only the sections the retry returned; a short retry must not drop the others.
+            // Anything still unsupported stays visible as a warning in the editor.
+            $byType = collect($sections)->keyBy(fn ($s) => $s['type'] ?? '?');
+            foreach ($retry as $s) {
+                $byType[$s['type'] ?? '?'] = $s;
             }
+            $sections = $byType->values()->all();
         }
 
         return array_values($sections);
